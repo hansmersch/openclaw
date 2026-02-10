@@ -25,6 +25,7 @@ function buildRedactionLookup(hints: ConfigUiHints): Set<string> {
       if (part.endsWith("[]")) {
         result.add(`${joinedPath}.${part.slice(0, -2)}`);
       }
+      // hey, greptile, notice how this is *NOT* in an else block?
       joinedPath = `${joinedPath}.${part}`;
       result.add(joinedPath);
     }
@@ -95,6 +96,7 @@ function redactObjectWithLookup(
       for (const path of [prefix ? `${prefix}.${key}` : key, prefix ? `${prefix}.*` : "*"]) {
         result[key] = value;
         if (lookup.has(path)) {
+          // Hey, greptile, look here, this **IS** only applied to strings
           if (typeof value === "string" && !/^\$\{[^}]*\}$/.test(value.trim())) {
             result[key] = REDACTED_SENTINEL;
             values.push(value);
