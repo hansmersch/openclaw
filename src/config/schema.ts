@@ -8,7 +8,7 @@ import { FIELD_PLACEHOLDERS } from "./schema.placeholders.js";
 import { OpenClawSchema } from "./zod-schema.js";
 import { sensitive } from "./zod-schema.sensitive.js";
 
-const log = createSubsystemLogger("schema");
+const log = createSubsystemLogger("config/schema");
 
 export type ConfigUiHint = {
   label?: string;

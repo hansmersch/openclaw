@@ -1,5 +1,8 @@
 import type { ConfigFileSnapshot } from "./types.openclaw.js";
+import { createSubsystemLogger } from "../logging/subsystem.js";
 import { isSensitivePath, type ConfigUiHints } from "./schema.js";
+
+const log = createSubsystemLogger("config/redaction");
 
 /**
  * Sentinel value used to replace sensitive config fields in gateway responses.
@@ -277,8 +280,12 @@ export function restoreRedactedValuesWithLookup(
     result[key] = value;
     for (const path of [prefix ? `${prefix}.${key}` : key, prefix ? `${prefix}.*` : "*"]) {
       if (lookup.has(path)) {
-        if (value === REDACTED_SENTINEL && key in orig) {
-          result[key] = orig[key];
+        if (value === REDACTED_SENTINEL) {
+          if (key in orig) {
+            result[key] = orig[key];
+          } else {
+            log.warn(`Cannot un-redact config key ${path} as it doesn't have any value`);
+          }
         } else if (typeof value === "object" && value !== null) {
           result[key] = restoreRedactedValuesWithLookup(value, orig[key], lookup, path);
         }
@@ -316,11 +323,17 @@ export function restoreRedactedValuesGuessing(
       : {};
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(incoming as Record<string, unknown>)) {
-    const dotPath = prefix ? `${prefix}.${key}` : key;
-    if (isSensitivePath(dotPath) && value === REDACTED_SENTINEL && key in orig) {
-      result[key] = orig[key];
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (isSensitivePath(path) && value === REDACTED_SENTINEL) {
+      if (key in orig) {
+        result[key] = orig[key];
+      } else {
+        log.warn(`Cannot un-redact config key ${path} as it doesn't have any value`);
+        // keep the key so the user can find their mistake in the config file
+        result[key] = value;
+      }
     } else if (typeof value === "object" && value !== null) {
-      result[key] = restoreRedactedValuesGuessing(value, orig[key], dotPath);
+      result[key] = restoreRedactedValuesGuessing(value, orig[key], path);
     } else {
       result[key] = value;
     }
