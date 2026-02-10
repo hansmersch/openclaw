@@ -181,7 +181,7 @@ function redactRawText(raw: string, config: unknown, hints?: ConfigUiHints): str
   sensitiveValues.sort((a, b) => b.length - a.length);
   let result = raw;
   for (const value of sensitiveValues) {
-	result = result.replaceAll(value, REDACTED_SENTINEL);
+    result = result.replaceAll(value, REDACTED_SENTINEL);
   }
   return result;
 }
