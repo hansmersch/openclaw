@@ -212,7 +212,7 @@ describe("redactConfigSnapshot", () => {
     const snapshot = makeSnapshot({
       compaction: { softThresholdTokens: 50000 },
     });
-    const result = redactConfigSnapshot(snapshot) as any;
+    const result = redactConfigSnapshot(snapshot);
     const compaction = result.config.compaction as Record<string, number>;
     expect(compaction.softThresholdTokens).toBe(50000);
   });
@@ -242,7 +242,7 @@ describe("redactConfigSnapshot", () => {
     const snapshot = makeSnapshot({
       custom: { mySecret: "this-is-a-custom-secret-value" },
     });
-    const result = redactConfigSnapshot(snapshot, hints) as any;
+    const result = redactConfigSnapshot(snapshot, hints);
     const custom = result.config.custom as Record<string, string>;
     expect(custom.mySecret).toBe(REDACTED_SENTINEL);
   });
@@ -252,10 +252,10 @@ describe("redactConfigSnapshot", () => {
       custom1: { anykey: { mySecret: "this-is-a-custom-secret-value" } },
       custom2: [{ mySecret: "this-is-a-custom-secret-value" }],
     });
-    const result = redactConfigSnapshot(snapshot) as any;
+    const result = redactConfigSnapshot(snapshot);
     expect(result.config.custom1.anykey.mySecret).toBe(REDACTED_SENTINEL);
     expect(result.config.custom2[0].mySecret).toBe(REDACTED_SENTINEL);
-    const restored = restoreRedactedValues(result.config, snapshot.config) as any;
+    const restored = restoreRedactedValues(result.config, snapshot.config);
     expect(restored.custom1.anykey.mySecret).toBe("this-is-a-custom-secret-value");
     expect(restored.custom2[0].mySecret).toBe("this-is-a-custom-secret-value");
   });
@@ -269,10 +269,10 @@ describe("redactConfigSnapshot", () => {
       custom1: { anykey: { mySecret: "this-is-a-custom-secret-value" } },
       custom2: [{ mySecret: "this-is-a-custom-secret-value" }],
     });
-    const result = redactConfigSnapshot(snapshot, hints) as any;
+    const result = redactConfigSnapshot(snapshot, hints);
     expect(result.config.custom1.anykey.mySecret).toBe(REDACTED_SENTINEL);
     expect(result.config.custom2[0].mySecret).toBe(REDACTED_SENTINEL);
-    const restored = restoreRedactedValues(result.config, snapshot.config, hints) as any;
+    const restored = restoreRedactedValues(result.config, snapshot.config, hints);
     expect(restored.custom1.anykey.mySecret).toBe("this-is-a-custom-secret-value");
     expect(restored.custom2[0].mySecret).toBe("this-is-a-custom-secret-value");
   });
@@ -281,10 +281,10 @@ describe("redactConfigSnapshot", () => {
     const snapshot = makeSnapshot({
       custom: { token: "this-is-a-custom-secret-value", mySecret: "this-is-a-custom-secret-value" },
     });
-    const result = redactConfigSnapshot(snapshot) as any;
+    const result = redactConfigSnapshot(snapshot);
     expect(result.config.custom.token).toBe(REDACTED_SENTINEL);
     expect(result.config.custom.mySecret).toBe(REDACTED_SENTINEL);
-    const restored = restoreRedactedValues(result.config, snapshot.config) as any;
+    const restored = restoreRedactedValues(result.config, snapshot.config);
     expect(restored.custom.token).toBe("this-is-a-custom-secret-value");
     expect(restored.custom.mySecret).toBe("this-is-a-custom-secret-value");
   });
@@ -299,10 +299,10 @@ describe("redactConfigSnapshot", () => {
         mySecret: "this-is-a-custom-secret-value",
       },
     });
-    const result = redactConfigSnapshot(snapshot, hints) as any;
+    const result = redactConfigSnapshot(snapshot, hints);
     expect(result.config.custom.anykey).toBe(REDACTED_SENTINEL);
     expect(result.config.custom.mySecret).toBe(REDACTED_SENTINEL);
-    const restored = restoreRedactedValues(result.config, snapshot.config, hints) as any;
+    const restored = restoreRedactedValues(result.config, snapshot.config, hints);
     expect(restored.custom.anykey).toBe("this-is-a-custom-secret-value");
     expect(restored.custom.mySecret).toBe("this-is-a-custom-secret-value");
   });
@@ -311,11 +311,11 @@ describe("redactConfigSnapshot", () => {
     const snapshot = makeSnapshot({
       token: ["this-is-a-custom-secret-value", "this-is-a-custom-secret-value"],
     });
-    const result = redactConfigSnapshot(snapshot) as any;
+    const result = redactConfigSnapshot(snapshot);
     console.warn(JSON.stringify(result.config));
     expect(result.config.token[0]).toBe(REDACTED_SENTINEL);
     expect(result.config.token[1]).toBe(REDACTED_SENTINEL);
-    const restored = restoreRedactedValues(result.config, snapshot.config) as any;
+    const restored = restoreRedactedValues(result.config, snapshot.config);
     expect(restored.token[0]).toBe("this-is-a-custom-secret-value");
     expect(restored.token[1]).toBe("this-is-a-custom-secret-value");
   });
@@ -327,10 +327,10 @@ describe("redactConfigSnapshot", () => {
     const snapshot = makeSnapshot({
       custom: ["this-is-a-custom-secret-value", "this-is-a-custom-secret-value"],
     });
-    const result = redactConfigSnapshot(snapshot, hints) as any;
+    const result = redactConfigSnapshot(snapshot, hints);
     expect(result.config.custom[0]).toBe(REDACTED_SENTINEL);
     expect(result.config.custom[1]).toBe(REDACTED_SENTINEL);
-    const restored = restoreRedactedValues(result.config, snapshot.config, hints) as any;
+    const restored = restoreRedactedValues(result.config, snapshot.config, hints);
     expect(restored.custom[0]).toBe("this-is-a-custom-secret-value");
     expect(restored.custom[1]).toBe("this-is-a-custom-secret-value");
   });
@@ -339,11 +339,11 @@ describe("redactConfigSnapshot", () => {
     const snapshot = makeSnapshot({
       harmless: ["this-is-a-custom-harmless-value", "this-is-a-custom-secret-looking-value"],
     });
-    const result = redactConfigSnapshot(snapshot) as any;
+    const result = redactConfigSnapshot(snapshot);
     console.warn(JSON.stringify(result.config));
     expect(result.config.harmless[0]).toBe("this-is-a-custom-harmless-value");
     expect(result.config.harmless[1]).toBe("this-is-a-custom-secret-looking-value");
-    const restored = restoreRedactedValues(result.config, snapshot.config) as any;
+    const restored = restoreRedactedValues(result.config, snapshot.config);
     expect(restored.harmless[0]).toBe("this-is-a-custom-harmless-value");
     expect(restored.harmless[1]).toBe("this-is-a-custom-secret-looking-value");
   });
@@ -355,10 +355,10 @@ describe("redactConfigSnapshot", () => {
     const snapshot = makeSnapshot({
       custom: ["this-is-a-custom-harmless-value", "this-is-a-custom-secret-value"],
     });
-    const result = redactConfigSnapshot(snapshot, hints) as any;
+    const result = redactConfigSnapshot(snapshot, hints);
     expect(result.config.custom[0]).toBe("this-is-a-custom-harmless-value");
     expect(result.config.custom[1]).toBe("this-is-a-custom-secret-value");
-    const restored = restoreRedactedValues(result.config, snapshot.config, hints) as any;
+    const restored = restoreRedactedValues(result.config, snapshot.config, hints);
     expect(restored.custom[0]).toBe("this-is-a-custom-harmless-value");
     expect(restored.custom[1]).toBe("this-is-a-custom-secret-value");
   });
@@ -371,10 +371,10 @@ describe("redactConfigSnapshot", () => {
         },
       },
     });
-    const result = redactConfigSnapshot(snapshot) as any;
+    const result = redactConfigSnapshot(snapshot);
     expect(result.config.nested.level.token[0]).toBe(REDACTED_SENTINEL);
     expect(result.config.nested.level.token[1]).toBe(REDACTED_SENTINEL);
-    const restored = restoreRedactedValues(result.config, snapshot.config) as any;
+    const restored = restoreRedactedValues(result.config, snapshot.config);
     expect(restored.nested.level.token[0]).toBe("this-is-a-custom-secret-value");
     expect(restored.nested.level.token[1]).toBe("this-is-a-custom-secret-value");
   });
@@ -390,10 +390,10 @@ describe("redactConfigSnapshot", () => {
         },
       },
     });
-    const result = redactConfigSnapshot(snapshot, hints) as any;
+    const result = redactConfigSnapshot(snapshot, hints);
     expect(result.config.nested.level.custom[0]).toBe(REDACTED_SENTINEL);
     expect(result.config.nested.level.custom[1]).toBe(REDACTED_SENTINEL);
-    const restored = restoreRedactedValues(result.config, snapshot.config, hints) as any;
+    const restored = restoreRedactedValues(result.config, snapshot.config, hints);
     expect(restored.nested.level.custom[0]).toBe("this-is-a-custom-secret-value");
     expect(restored.nested.level.custom[1]).toBe("this-is-a-custom-secret-value");
   });
@@ -406,10 +406,10 @@ describe("redactConfigSnapshot", () => {
         },
       },
     });
-    const result = redactConfigSnapshot(snapshot) as any;
+    const result = redactConfigSnapshot(snapshot);
     expect(result.config.nested.level.token[0]).toBe(42);
     expect(result.config.nested.level.token[1]).toBe(815);
-    const restored = restoreRedactedValues(result.config, snapshot.config) as any;
+    const restored = restoreRedactedValues(result.config, snapshot.config);
     expect(restored.nested.level.token[0]).toBe(42);
     expect(restored.nested.level.token[1]).toBe(815);
   });
@@ -425,10 +425,10 @@ describe("redactConfigSnapshot", () => {
         },
       },
     });
-    const result = redactConfigSnapshot(snapshot, hints) as any;
+    const result = redactConfigSnapshot(snapshot, hints);
     expect(result.config.nested.level.custom[0]).toBe(42);
     expect(result.config.nested.level.custom[1]).toBe(815);
-    const restored = restoreRedactedValues(result.config, snapshot.config, hints) as any;
+    const restored = restoreRedactedValues(result.config, snapshot.config, hints);
     expect(restored.nested.level.custom[0]).toBe(42);
     expect(restored.nested.level.custom[1]).toBe(815);
   });
@@ -441,10 +441,10 @@ describe("redactConfigSnapshot", () => {
         },
       },
     });
-    const result = redactConfigSnapshot(snapshot) as any;
+    const result = redactConfigSnapshot(snapshot);
     expect(result.config.nested.token.harmless[0]).toBe(REDACTED_SENTINEL);
     expect(result.config.nested.token.harmless[1]).toBe(REDACTED_SENTINEL);
-    const restored = restoreRedactedValues(result.config, snapshot.config) as any;
+    const restored = restoreRedactedValues(result.config, snapshot.config);
     expect(restored.nested.token.harmless[0]).toBe("value");
     expect(restored.nested.token.harmless[1]).toBe("value");
   });
@@ -457,10 +457,10 @@ describe("redactConfigSnapshot", () => {
         },
       },
     });
-    const result = redactConfigSnapshot(snapshot) as any;
+    const result = redactConfigSnapshot(snapshot);
     expect(result.config.nested.level.harmless[0]).toBe("value");
     expect(result.config.nested.level.harmless[1]).toBe("value");
-    const restored = restoreRedactedValues(result.config, snapshot.config) as any;
+    const restored = restoreRedactedValues(result.config, snapshot.config);
     expect(restored.nested.level.harmless[0]).toBe("value");
     expect(restored.nested.level.harmless[1]).toBe("value");
   });
@@ -633,7 +633,7 @@ describe("restoreRedactedValues", () => {
       custom: { myApiKey: "secret-custom-api-key-value", displayName: "My Bot" },
     };
     const snapshot = makeSnapshot(originalConfig);
-    const redacted = redactConfigSnapshot(snapshot, hints) as any;
+    const redacted = redactConfigSnapshot(snapshot, hints);
     const custom = redacted.config.custom as Record<string, string>;
     expect(custom.myApiKey).toBe(REDACTED_SENTINEL);
     expect(custom.displayName).toBe("My Bot");

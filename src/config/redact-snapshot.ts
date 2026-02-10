@@ -35,7 +35,7 @@ function buildRedactionLookup(hints: ConfigUiHints): Set<string> {
     let joinedPath = parts.shift() ?? "";
     result.add(joinedPath);
     if (joinedPath.endsWith("[]")) {
-      result.add(`${joinedPath.slice(0, -2)}`);
+      result.add(joinedPath.slice(0, -2));
     }
 
     for (const part of parts) {
