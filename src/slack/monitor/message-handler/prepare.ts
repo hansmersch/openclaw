@@ -332,7 +332,7 @@ export async function prepareSlackMessage(params: {
 
   const media = await resolveSlackMedia({
     files: message.files,
-    token: ctx.botToken,
+    token: ctx.userToken || ctx.botToken,
     maxBytes: ctx.mediaMaxBytes,
   });
   const rawBody = (message.text ?? "").trim() || media?.placeholder || "";
@@ -471,7 +471,7 @@ export async function prepareSlackMessage(params: {
       if (!media && starter.files && starter.files.length > 0) {
         threadStarterMedia = await resolveSlackMedia({
           files: starter.files,
-          token: ctx.botToken,
+          token: ctx.userToken || ctx.botToken,
           maxBytes: ctx.mediaMaxBytes,
         });
         if (threadStarterMedia) {
