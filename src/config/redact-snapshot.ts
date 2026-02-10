@@ -186,6 +186,20 @@ export function redactConfigSnapshot(
   snapshot: ConfigFileSnapshot,
   uiHints?: ConfigUiHints,
 ): ConfigFileSnapshot {
+  if (!snapshot.valid) {
+    // Why are we getting an invalid config?
+    // Nevermind, we can't hand out stuff that cannot be parsed to  the user,
+    // even though they might be able to fix any errors.
+    return {
+      ...snapshot,
+      config: {},
+      raw: null,
+      parsed: null,
+    };
+  }
+  // else: snapshot.config must be valid and populated, as that is what
+  // readConfigFileSnapshot() does when it creates the snapshot.
+
   const redactedConfig = redactObject(snapshot.config, uiHints) as ConfigFileSnapshot["config"];
   const redactedRaw = snapshot.raw ? redactRawText(snapshot.raw, snapshot.config, uiHints) : null;
   const redactedParsed = snapshot.parsed ? redactObject(snapshot.parsed, uiHints) : snapshot.parsed;
