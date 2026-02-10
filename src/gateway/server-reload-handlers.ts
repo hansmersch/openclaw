@@ -7,10 +7,7 @@ import { resolveAgentMaxConcurrent, resolveSubagentMaxConcurrent } from "../conf
 import { startGmailWatcher, stopGmailWatcher } from "../hooks/gmail-watcher.js";
 import { isTruthyEnvValue } from "../infra/env.js";
 import { resetDirectoryCache } from "../infra/outbound/target-resolver.js";
-import {
-  authorizeGatewaySigusr1Restart,
-  setGatewaySigusr1RestartPolicy,
-} from "../infra/restart.js";
+import { emitGatewayRestart, setGatewaySigusr1RestartPolicy } from "../infra/restart.js";
 import { setCommandLaneConcurrency, getTotalQueueSize } from "../process/command-queue.js";
 import { CommandLane } from "../process/lanes.js";
 import { resolveHooksConfig } from "./hooks.js";
@@ -196,8 +193,7 @@ export function createGatewayReloadHandlers(params: {
         if (currentTotalActive === 0) {
           restartPending = false;
           params.logReload.info("all operations and replies completed; restarting gateway now");
-          authorizeGatewaySigusr1Restart();
-          process.emit("SIGUSR1");
+          emitGatewayRestart();
         } else if (elapsed >= maxWaitMs) {
           const remainingDetails = [];
           if (currentQueueSize > 0) {
@@ -210,8 +206,7 @@ export function createGatewayReloadHandlers(params: {
           params.logReload.warn(
             `restart timeout after ${elapsed}ms with ${remainingDetails.join(", ")} still active; restarting anyway`,
           );
-          authorizeGatewaySigusr1Restart();
-          process.emit("SIGUSR1");
+          emitGatewayRestart();
         } else {
           // Check again soon
           setTimeout(checkAndRestart, checkIntervalMs);
@@ -222,8 +217,7 @@ export function createGatewayReloadHandlers(params: {
     } else {
       // No active operations or pending replies, restart immediately
       params.logReload.warn(`config change requires gateway restart (${reasons})`);
-      authorizeGatewaySigusr1Restart();
-      process.emit("SIGUSR1");
+      emitGatewayRestart();
     }
   };
 

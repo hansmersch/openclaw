@@ -18,6 +18,7 @@ let sigusr1AuthorizedCount = 0;
 let sigusr1AuthorizedUntil = 0;
 let sigusr1ExternalAllowed = false;
 let preRestartCheck: (() => number) | null = null;
+let sigusr1Emitted = false;
 
 /**
  * Register a callback that scheduleGatewaySigusr1Restart checks before emitting SIGUSR1.
@@ -25,6 +26,30 @@ let preRestartCheck: (() => number) | null = null;
  */
 export function setPreRestartDeferralCheck(fn: () => number): void {
   preRestartCheck = fn;
+}
+
+/**
+ * Emit an authorized SIGUSR1 gateway restart, guarded against duplicate emissions.
+ * Returns true if SIGUSR1 was emitted, false if a restart was already emitted.
+ * Both scheduleGatewaySigusr1Restart and the config watcher should use this
+ * to ensure only one restart fires.
+ */
+export function emitGatewayRestart(): boolean {
+  if (sigusr1Emitted) {
+    return false;
+  }
+  sigusr1Emitted = true;
+  authorizeGatewaySigusr1Restart();
+  try {
+    if (process.listenerCount("SIGUSR1") > 0) {
+      process.emit("SIGUSR1");
+    } else {
+      process.kill(process.pid, "SIGUSR1");
+    }
+  } catch {
+    /* ignore */
+  }
+  return true;
 }
 
 function resetSigusr1AuthorizationIfExpired(now = Date.now()) {
@@ -198,39 +223,24 @@ export function scheduleGatewaySigusr1Restart(opts?: {
     typeof opts?.reason === "string" && opts.reason.trim()
       ? opts.reason.trim().slice(0, 200)
       : undefined;
-  const pid = process.pid;
-  const hasListener = process.listenerCount("SIGUSR1") > 0;
-
-  const emitRestart = () => {
-    try {
-      if (hasListener) {
-        process.emit("SIGUSR1");
-      } else {
-        process.kill(pid, "SIGUSR1");
-      }
-    } catch {
-      /* ignore */
-    }
-  };
-
   const DEFERRAL_POLL_MS = 500;
   const DEFERRAL_MAX_WAIT_MS = 30_000;
 
   authorizeGatewaySigusr1Restart(delayMs + DEFERRAL_MAX_WAIT_MS);
   setTimeout(() => {
     if (!preRestartCheck) {
-      emitRestart();
+      emitGatewayRestart();
       return;
     }
     let pending: number;
     try {
       pending = preRestartCheck();
     } catch {
-      emitRestart();
+      emitGatewayRestart();
       return;
     }
     if (pending <= 0) {
-      emitRestart();
+      emitGatewayRestart();
       return;
     }
     // Poll until pending work drains or timeout
@@ -245,17 +255,17 @@ export function scheduleGatewaySigusr1Restart(opts?: {
       }
       if (current <= 0 || waited >= DEFERRAL_MAX_WAIT_MS) {
         clearInterval(poll);
-        emitRestart();
+        emitGatewayRestart();
       }
     }, DEFERRAL_POLL_MS);
   }, delayMs);
   return {
     ok: true,
-    pid,
+    pid: process.pid,
     signal: "SIGUSR1",
     delayMs,
     reason,
-    mode: hasListener ? "emit" : "signal",
+    mode: process.listenerCount("SIGUSR1") > 0 ? "emit" : "signal",
   };
 }
 
@@ -265,5 +275,6 @@ export const __testing = {
     sigusr1AuthorizedUntil = 0;
     sigusr1ExternalAllowed = false;
     preRestartCheck = null;
+    sigusr1Emitted = false;
   },
 };
