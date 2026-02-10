@@ -322,7 +322,6 @@ describe("redactConfigSnapshot", () => {
       token: ["this-is-a-custom-secret-value", "this-is-a-custom-secret-value"],
     });
     const result = redactConfigSnapshot(snapshot);
-    console.warn(JSON.stringify(result.config));
     expect(result.config.token[0]).toBe(REDACTED_SENTINEL);
     expect(result.config.token[1]).toBe(REDACTED_SENTINEL);
     const restored = restoreRedactedValues(result.config, snapshot.config);
@@ -350,7 +349,6 @@ describe("redactConfigSnapshot", () => {
       harmless: ["this-is-a-custom-harmless-value", "this-is-a-custom-secret-looking-value"],
     });
     const result = redactConfigSnapshot(snapshot);
-    console.warn(JSON.stringify(result.config));
     expect(result.config.harmless[0]).toBe("this-is-a-custom-harmless-value");
     expect(result.config.harmless[1]).toBe("this-is-a-custom-secret-looking-value");
     const restored = restoreRedactedValues(result.config, snapshot.config);
