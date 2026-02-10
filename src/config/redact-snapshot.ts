@@ -11,10 +11,6 @@ const log = createSubsystemLogger("config/redaction");
  * round-trip through the Web UI does not corrupt credentials.
  */
 export const REDACTED_SENTINEL = "__OPENCLAW_REDACTED__";
-const UNREDACTED_SENTINEL =
-  "Hey user, you entered a magic value here that I " +
-  "cannot leave in. You probably want to enter a real value, not a magic marker. " +
-  "In case your config is now broken, THIS is the bad key.";
 
 // ConfigUiHints' keys look like this:
 // - path.subpath.key (nested objects)
@@ -104,8 +100,8 @@ function redactObjectWithLookup(
     }
     return obj.map((item) => {
       if (typeof item === "string" && !/^\$\{[^}]*\}$/.test(item.trim())) {
-        return REDACTED_SENTINEL;
         values.push(item);
+        return REDACTED_SENTINEL;
       }
       return redactObjectWithLookup(item, lookup, path, values);
     });
@@ -245,6 +241,13 @@ export function redactConfigSnapshot(
   };
 }
 
+export type RedactionResult = {
+  ok: boolean;
+  result?: unknown;
+  error?: unknown;
+  humanReadableMessage?: string;
+};
+
 /**
  * Deep-walk `incoming` and replace any {@link REDACTED_SENTINEL} values
  * (on sensitive paths) with the corresponding value from `original`.
@@ -256,22 +259,46 @@ export function restoreRedactedValues(
   incoming: unknown,
   original: unknown,
   hints?: ConfigUiHints,
-): unknown {
+): RedactionResult {
   if (incoming === null || incoming === undefined) {
-    return incoming;
+    return { ok: false, error: "no input" };
   }
   if (typeof incoming !== "object") {
-    return incoming;
+    return { ok: false, error: "input not an object" };
   }
-  if (hints) {
-    const lookup = buildRedactionLookup(hints);
-    if (lookup.has("")) {
-      return restoreRedactedValuesWithLookup(incoming, original, lookup, "");
+  try {
+    if (hints) {
+      const lookup = buildRedactionLookup(hints);
+      if (lookup.has("")) {
+        return {
+          ok: true,
+          result: restoreRedactedValuesWithLookup(incoming, original, lookup, ""),
+        };
+      } else {
+        return { ok: true, result: incoming };
+      }
     } else {
-      return incoming;
+      return { ok: true, result: restoreRedactedValuesGuessing(incoming, original, "") };
     }
-  } else {
-    return restoreRedactedValuesGuessing(incoming, original, "");
+  } catch (err) {
+    if (err instanceof RedactionError) {
+      return {
+        ok: false,
+        humanReadableMessage: `Sentinel value "${REDACTED_SENTINEL}" in key ${err.key} is not valid as real data`,
+      };
+    }
+    throw err; // some coding error, pass through
+  }
+}
+
+class RedactionError extends Error {
+  public readonly key: string;
+
+  constructor(key: string) {
+    super("internal error class---should never escape");
+    this.key = key;
+    this.name = "RedactionError";
+    Object.setPrototypeOf(this, RedactionError.prototype);
   }
 }
 
@@ -279,7 +306,7 @@ export function restoreRedactedValues(
  * Worker for restoreRedactedValues().
  * Used when there are ConfigUiHints available.
  */
-export function restoreRedactedValuesWithLookup(
+function restoreRedactedValuesWithLookup(
   incoming: unknown,
   original: unknown,
   lookup: Set<string>,
@@ -301,6 +328,9 @@ export function restoreRedactedValuesWithLookup(
       return incoming;
     }
     const origArr = Array.isArray(original) ? original : [];
+    if (incoming.length < origArr.length) {
+      log.warn(`Redacted config array key ${path} has been truncated`);
+    }
     return incoming.map((item, i) => {
       if (item === REDACTED_SENTINEL) {
         return origArr[i];
@@ -322,7 +352,7 @@ export function restoreRedactedValuesWithLookup(
             result[key] = orig[key];
           } else {
             log.warn(`Cannot un-redact config key ${path} as it doesn't have any value`);
-            result[key] = UNREDACTED_SENTINEL;
+            throw new RedactionError(path);
           }
         } else if (typeof value === "object" && value !== null) {
           result[key] = restoreRedactedValuesWithLookup(value, orig[key], lookup, path);
@@ -338,7 +368,7 @@ export function restoreRedactedValuesWithLookup(
  * Worker for restoreRedactedValues().
  * Used when ConfigUiHints are NOT available.
  */
-export function restoreRedactedValuesGuessing(
+function restoreRedactedValuesGuessing(
   incoming: unknown,
   original: unknown,
   prefix: string,
@@ -357,6 +387,9 @@ export function restoreRedactedValuesGuessing(
     const origArr = Array.isArray(original) ? original : [];
     return incoming.map((item, i) => {
       var path = `${prefix}[]`;
+      if (incoming.length < origArr.length) {
+        log.warn(`Redacted config array key ${path} has been truncated`);
+      }
       if (isSensitivePath(path) && item === REDACTED_SENTINEL) {
         return origArr[i];
       }
@@ -375,8 +408,7 @@ export function restoreRedactedValuesGuessing(
         result[key] = orig[key];
       } else {
         log.warn(`Cannot un-redact config key ${path} as it doesn't have any value`);
-        // ~~keep the value~~ write a info text so the user can find their mistake in the config file
-        result[key] = UNREDACTED_SENTINEL;
+        throw new RedactionError(path);
       }
     } else if (typeof value === "object" && value !== null) {
       result[key] = restoreRedactedValuesGuessing(value, orig[key], path);

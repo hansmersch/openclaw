@@ -4,7 +4,7 @@ import type { ConfigFileSnapshot } from "./types.openclaw.js";
 import {
   REDACTED_SENTINEL,
   redactConfigSnapshot,
-  restoreRedactedValues,
+  restoreRedactedValues as restoreRedactedValues_orig,
 } from "./redact-snapshot.js";
 
 function makeSnapshot(config: Record<string, unknown>, raw?: string): ConfigFileSnapshot {
@@ -20,6 +20,16 @@ function makeSnapshot(config: Record<string, unknown>, raw?: string): ConfigFile
     warnings: [],
     legacyIssues: [],
   };
+}
+
+function restoreRedactedValues(
+  incoming: unknown,
+  original: unknown,
+  hints?: ConfigUiHints,
+): unknown {
+  var result = restoreRedactedValues_orig(incoming, original, hints);
+  expect(result.ok).toBe(true);
+  return result.result;
 }
 
 describe("redactConfigSnapshot", () => {
@@ -582,15 +592,12 @@ describe("restoreRedactedValues", () => {
       channels: { newChannel: { token: REDACTED_SENTINEL } },
     };
     const original = {};
-    const result = restoreRedactedValues(incoming, original) as typeof incoming;
-    // sentinel should never reach the disk, greptile says. Redaction code will
-    // have invented a token out of thin air
-    expect(result.channels.newChannel.token).not.toBe(REDACTED_SENTINEL);
+    expect(restoreRedactedValues_orig(incoming, original).ok).toBe(false);
   });
 
   it("handles null and undefined inputs", () => {
-    expect(restoreRedactedValues(null, { token: "x" })).toBeNull();
-    expect(restoreRedactedValues(undefined, { token: "x" })).toBeUndefined();
+    expect(restoreRedactedValues_orig(null, { token: "x" }).ok).toBe(false);
+    expect(restoreRedactedValues_orig(undefined, { token: "x" }).ok).toBe(false);
   });
 
   it("round-trips config through redact → restore", () => {
