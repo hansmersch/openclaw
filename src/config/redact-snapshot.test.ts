@@ -212,7 +212,7 @@ describe("redactConfigSnapshot", () => {
     const snapshot = makeSnapshot({
       compaction: { softThresholdTokens: 50000 },
     });
-    const result = redactConfigSnapshot(snapshot);
+    const result = redactConfigSnapshot(snapshot) as any;
     const compaction = result.config.compaction as Record<string, number>;
     expect(compaction.softThresholdTokens).toBe(50000);
   });
@@ -242,9 +242,227 @@ describe("redactConfigSnapshot", () => {
     const snapshot = makeSnapshot({
       custom: { mySecret: "this-is-a-custom-secret-value" },
     });
-    const result = redactConfigSnapshot(snapshot, hints);
+    const result = redactConfigSnapshot(snapshot, hints) as any;
     const custom = result.config.custom as Record<string, string>;
     expect(custom.mySecret).toBe(REDACTED_SENTINEL);
+  });
+
+  it("handles nested values properly (roundtrip)", () => {
+    const snapshot = makeSnapshot({
+      custom1: { anykey: { mySecret: "this-is-a-custom-secret-value" } },
+      custom2: [{ mySecret: "this-is-a-custom-secret-value" }],
+    });
+    const result = redactConfigSnapshot(snapshot) as any;
+    expect(result.config.custom1.anykey.mySecret).toBe(REDACTED_SENTINEL);
+    expect(result.config.custom2[0].mySecret).toBe(REDACTED_SENTINEL);
+    const restored = restoreRedactedValues(result.config, snapshot.config) as any;
+    expect(restored.custom1.anykey.mySecret).toBe("this-is-a-custom-secret-value");
+    expect(restored.custom2[0].mySecret).toBe("this-is-a-custom-secret-value");
+  });
+
+  it("handles nested values properly with hints (roundtrip)", () => {
+    const hints: ConfigUiHints = {
+      "custom1.*.mySecret": { sensitive: true },
+      "custom2[].mySecret": { sensitive: true },
+    };
+    const snapshot = makeSnapshot({
+      custom1: { anykey: { mySecret: "this-is-a-custom-secret-value" } },
+      custom2: [{ mySecret: "this-is-a-custom-secret-value" }],
+    });
+    const result = redactConfigSnapshot(snapshot, hints) as any;
+    expect(result.config.custom1.anykey.mySecret).toBe(REDACTED_SENTINEL);
+    expect(result.config.custom2[0].mySecret).toBe(REDACTED_SENTINEL);
+    const restored = restoreRedactedValues(result.config, snapshot.config, hints) as any;
+    expect(restored.custom1.anykey.mySecret).toBe("this-is-a-custom-secret-value");
+    expect(restored.custom2[0].mySecret).toBe("this-is-a-custom-secret-value");
+  });
+
+  it("handles records that are directly sensitive (roundtrip)", () => {
+    const snapshot = makeSnapshot({
+      custom: { token: "this-is-a-custom-secret-value", mySecret: "this-is-a-custom-secret-value" },
+    });
+    const result = redactConfigSnapshot(snapshot) as any;
+    expect(result.config.custom.token).toBe(REDACTED_SENTINEL);
+    expect(result.config.custom.mySecret).toBe(REDACTED_SENTINEL);
+    const restored = restoreRedactedValues(result.config, snapshot.config) as any;
+    expect(restored.custom.token).toBe("this-is-a-custom-secret-value");
+    expect(restored.custom.mySecret).toBe("this-is-a-custom-secret-value");
+  });
+
+  it("handles records that are directly sensitive with hints (roundtrip)", () => {
+    const hints: ConfigUiHints = {
+      "custom.*": { sensitive: true },
+    };
+    const snapshot = makeSnapshot({
+      custom: {
+        anykey: "this-is-a-custom-secret-value",
+        mySecret: "this-is-a-custom-secret-value",
+      },
+    });
+    const result = redactConfigSnapshot(snapshot, hints) as any;
+    expect(result.config.custom.anykey).toBe(REDACTED_SENTINEL);
+    expect(result.config.custom.mySecret).toBe(REDACTED_SENTINEL);
+    const restored = restoreRedactedValues(result.config, snapshot.config, hints) as any;
+    expect(restored.custom.anykey).toBe("this-is-a-custom-secret-value");
+    expect(restored.custom.mySecret).toBe("this-is-a-custom-secret-value");
+  });
+
+  it("handles arrays that are directly sensitive (roundtrip)", () => {
+    const snapshot = makeSnapshot({
+      token: ["this-is-a-custom-secret-value", "this-is-a-custom-secret-value"],
+    });
+    const result = redactConfigSnapshot(snapshot) as any;
+    console.warn(JSON.stringify(result.config));
+    expect(result.config.token[0]).toBe(REDACTED_SENTINEL);
+    expect(result.config.token[1]).toBe(REDACTED_SENTINEL);
+    const restored = restoreRedactedValues(result.config, snapshot.config) as any;
+    expect(restored.token[0]).toBe("this-is-a-custom-secret-value");
+    expect(restored.token[1]).toBe("this-is-a-custom-secret-value");
+  });
+
+  it("handles arrays that are directly sensitive with hints (roundtrip)", () => {
+    const hints: ConfigUiHints = {
+      "custom[]": { sensitive: true },
+    };
+    const snapshot = makeSnapshot({
+      custom: ["this-is-a-custom-secret-value", "this-is-a-custom-secret-value"],
+    });
+    const result = redactConfigSnapshot(snapshot, hints) as any;
+    expect(result.config.custom[0]).toBe(REDACTED_SENTINEL);
+    expect(result.config.custom[1]).toBe(REDACTED_SENTINEL);
+    const restored = restoreRedactedValues(result.config, snapshot.config, hints) as any;
+    expect(restored.custom[0]).toBe("this-is-a-custom-secret-value");
+    expect(restored.custom[1]).toBe("this-is-a-custom-secret-value");
+  });
+
+  it("handles arrays that are not sensitive (roundtrip)", () => {
+    const snapshot = makeSnapshot({
+      harmless: ["this-is-a-custom-harmless-value", "this-is-a-custom-secret-looking-value"],
+    });
+    const result = redactConfigSnapshot(snapshot) as any;
+    console.warn(JSON.stringify(result.config));
+    expect(result.config.harmless[0]).toBe("this-is-a-custom-harmless-value");
+    expect(result.config.harmless[1]).toBe("this-is-a-custom-secret-looking-value");
+    const restored = restoreRedactedValues(result.config, snapshot.config) as any;
+    expect(restored.harmless[0]).toBe("this-is-a-custom-harmless-value");
+    expect(restored.harmless[1]).toBe("this-is-a-custom-secret-looking-value");
+  });
+
+  it("handles arrays that are not sensitive with hints (roundtrip)", () => {
+    const hints: ConfigUiHints = {
+      "custom[]": { sensitive: false },
+    };
+    const snapshot = makeSnapshot({
+      custom: ["this-is-a-custom-harmless-value", "this-is-a-custom-secret-value"],
+    });
+    const result = redactConfigSnapshot(snapshot, hints) as any;
+    expect(result.config.custom[0]).toBe("this-is-a-custom-harmless-value");
+    expect(result.config.custom[1]).toBe("this-is-a-custom-secret-value");
+    const restored = restoreRedactedValues(result.config, snapshot.config, hints) as any;
+    expect(restored.custom[0]).toBe("this-is-a-custom-harmless-value");
+    expect(restored.custom[1]).toBe("this-is-a-custom-secret-value");
+  });
+
+  it("handles deep arrays that are directly sensitive (roundtrip)", () => {
+    const snapshot = makeSnapshot({
+      nested: {
+        level: {
+          token: ["this-is-a-custom-secret-value", "this-is-a-custom-secret-value"],
+        },
+      },
+    });
+    const result = redactConfigSnapshot(snapshot) as any;
+    expect(result.config.nested.level.token[0]).toBe(REDACTED_SENTINEL);
+    expect(result.config.nested.level.token[1]).toBe(REDACTED_SENTINEL);
+    const restored = restoreRedactedValues(result.config, snapshot.config) as any;
+    expect(restored.nested.level.token[0]).toBe("this-is-a-custom-secret-value");
+    expect(restored.nested.level.token[1]).toBe("this-is-a-custom-secret-value");
+  });
+
+  it("handles deep arrays that are directly sensitive with hints (roundtrip)", () => {
+    const hints: ConfigUiHints = {
+      "nested.level.custom[]": { sensitive: true },
+    };
+    const snapshot = makeSnapshot({
+      nested: {
+        level: {
+          custom: ["this-is-a-custom-secret-value", "this-is-a-custom-secret-value"],
+        },
+      },
+    });
+    const result = redactConfigSnapshot(snapshot, hints) as any;
+    expect(result.config.nested.level.custom[0]).toBe(REDACTED_SENTINEL);
+    expect(result.config.nested.level.custom[1]).toBe(REDACTED_SENTINEL);
+    const restored = restoreRedactedValues(result.config, snapshot.config, hints) as any;
+    expect(restored.nested.level.custom[0]).toBe("this-is-a-custom-secret-value");
+    expect(restored.nested.level.custom[1]).toBe("this-is-a-custom-secret-value");
+  });
+
+  it("handles deep non-string arrays that are directly sensitive (roundtrip)", () => {
+    const snapshot = makeSnapshot({
+      nested: {
+        level: {
+          token: [42, 815],
+        },
+      },
+    });
+    const result = redactConfigSnapshot(snapshot) as any;
+    expect(result.config.nested.level.token[0]).toBe(42);
+    expect(result.config.nested.level.token[1]).toBe(815);
+    const restored = restoreRedactedValues(result.config, snapshot.config) as any;
+    expect(restored.nested.level.token[0]).toBe(42);
+    expect(restored.nested.level.token[1]).toBe(815);
+  });
+
+  it("handles deep non-string arrays that are directly sensitive with hints (roundtrip)", () => {
+    const hints: ConfigUiHints = {
+      "nested.level.custom[]": { sensitive: true },
+    };
+    const snapshot = makeSnapshot({
+      nested: {
+        level: {
+          custom: [42, 815],
+        },
+      },
+    });
+    const result = redactConfigSnapshot(snapshot, hints) as any;
+    expect(result.config.nested.level.custom[0]).toBe(42);
+    expect(result.config.nested.level.custom[1]).toBe(815);
+    const restored = restoreRedactedValues(result.config, snapshot.config, hints) as any;
+    expect(restored.nested.level.custom[0]).toBe(42);
+    expect(restored.nested.level.custom[1]).toBe(815);
+  });
+
+  it("handles deep arrays that are upstream sensitive (roundtrip)", () => {
+    const snapshot = makeSnapshot({
+      nested: {
+        token: {
+          harmless: ["value", "value"],
+        },
+      },
+    });
+    const result = redactConfigSnapshot(snapshot) as any;
+    expect(result.config.nested.token.harmless[0]).toBe(REDACTED_SENTINEL);
+    expect(result.config.nested.token.harmless[1]).toBe(REDACTED_SENTINEL);
+    const restored = restoreRedactedValues(result.config, snapshot.config) as any;
+    expect(restored.nested.token.harmless[0]).toBe("value");
+    expect(restored.nested.token.harmless[1]).toBe("value");
+  });
+
+  it("handles deep arrays that are not sensitive (roundtrip)", () => {
+    const snapshot = makeSnapshot({
+      nested: {
+        level: {
+          harmless: ["value", "value"],
+        },
+      },
+    });
+    const result = redactConfigSnapshot(snapshot) as any;
+    expect(result.config.nested.level.harmless[0]).toBe("value");
+    expect(result.config.nested.level.harmless[1]).toBe("value");
+    const restored = restoreRedactedValues(result.config, snapshot.config) as any;
+    expect(restored.nested.level.harmless[0]).toBe("value");
+    expect(restored.nested.level.harmless[1]).toBe("value");
   });
 
   it("respects sensitive:false in uiHints even for regex-matching paths", () => {
@@ -415,7 +633,7 @@ describe("restoreRedactedValues", () => {
       custom: { myApiKey: "secret-custom-api-key-value", displayName: "My Bot" },
     };
     const snapshot = makeSnapshot(originalConfig);
-    const redacted = redactConfigSnapshot(snapshot, hints);
+    const redacted = redactConfigSnapshot(snapshot, hints) as any;
     const custom = redacted.config.custom as Record<string, string>;
     expect(custom.myApiKey).toBe(REDACTED_SENTINEL);
     expect(custom.displayName).toBe("My Bot");

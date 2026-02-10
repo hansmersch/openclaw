@@ -16,6 +16,13 @@ const UNREDACTED_SENTINEL =
   "cannot leave in. You probably want to enter a real value, not a magic marker. " +
   "In case your config is now broken, THIS is the bad key.";
 
+// ConfigUiHints' keys look like this:
+// - path.subpath.key (nested objects)
+// - path.subpath[].key (object in array in object)
+// - path.*.key (object in record in object)
+// records are handled by the lookup, but arrays need two entries in
+// the Set, as their first lookup is done before the code knows it's
+// an array.
 function buildRedactionLookup(hints: ConfigUiHints): Set<string> {
   let result = new Set<string>();
 
@@ -27,6 +34,9 @@ function buildRedactionLookup(hints: ConfigUiHints): Set<string> {
     const parts = path.split(".");
     let joinedPath = parts.shift() ?? "";
     result.add(joinedPath);
+    if (joinedPath.endsWith("[]")) {
+      result.add(`${joinedPath.slice(0, -2)}`);
+    }
 
     for (const part of parts) {
       if (part.endsWith("[]")) {
@@ -93,6 +103,10 @@ function redactObjectWithLookup(
       return obj;
     }
     return obj.map((item) => {
+      if (typeof item === "string" && !/^\$\{[^}]*\}$/.test(item.trim())) {
+        return REDACTED_SENTINEL;
+        values.push(item);
+      }
       return redactObjectWithLookup(item, lookup, path, values);
     });
   }
@@ -131,27 +145,35 @@ function redactObjectGuessing(obj: unknown, prefix: string, values: string[]): u
 
   if (Array.isArray(obj)) {
     return obj.map((item) => {
-      return redactObjectGuessing(item, `${prefix}[]`, values);
+      const path = `${prefix}[]`;
+      if (isSensitivePath(path) && typeof item === "string" && !/^\$\{[^}]*\}$/.test(item.trim())) {
+        return REDACTED_SENTINEL;
+      }
+      return redactObjectGuessing(item, path, values);
     });
   }
 
-  const result: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
-    const dotPath = prefix ? `${prefix}.${key}` : key;
-    if (
-      isSensitivePath(dotPath) &&
-      typeof value === "string" &&
-      !/^\$\{[^}]*\}$/.test(value.trim())
-    ) {
-      result[key] = REDACTED_SENTINEL;
-      values.push(value);
-    } else if (typeof value === "object" && value !== null) {
-      result[key] = redactObjectGuessing(value, dotPath, values);
-    } else {
-      result[key] = value;
+  if (typeof obj === "object") {
+    const result: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(obj as Record<string, unknown>)) {
+      const dotPath = prefix ? `${prefix}.${key}` : key;
+      if (
+        isSensitivePath(dotPath) &&
+        typeof value === "string" &&
+        !/^\$\{[^}]*\}$/.test(value.trim())
+      ) {
+        result[key] = REDACTED_SENTINEL;
+        values.push(value);
+      } else if (typeof value === "object" && value !== null) {
+        result[key] = redactObjectGuessing(value, dotPath, values);
+      } else {
+        result[key] = value;
+      }
     }
+    return result;
   }
-  return result;
+
+  return obj;
 }
 
 /**
@@ -270,14 +292,21 @@ export function restoreRedactedValuesWithLookup(
     return incoming;
   }
   if (Array.isArray(incoming)) {
+    // Note: If the user removed an item in the middle of the array,
+    // we have no way of knowing which one. In this case, the last
+    // element(s) get(s) chopped off. Not good, so please don't put
+    // sensitive string array in the config...
     const path = `${prefix}[]`;
     if (!lookup.has(path)) {
       return incoming;
     }
     const origArr = Array.isArray(original) ? original : [];
-    return incoming.map((item, i) =>
-      restoreRedactedValuesWithLookup(item, origArr[i], lookup, path),
-    );
+    return incoming.map((item, i) => {
+      if (item === REDACTED_SENTINEL) {
+        return origArr[i];
+      }
+      return restoreRedactedValuesWithLookup(item, origArr[i], lookup, path);
+    });
   }
   const orig =
     original && typeof original === "object" && !Array.isArray(original)
@@ -321,10 +350,18 @@ export function restoreRedactedValuesGuessing(
     return incoming;
   }
   if (Array.isArray(incoming)) {
+    // Note: If the user removed an item in the middle of the array,
+    // we have no way of knowing which one. In this case, the last
+    // element(s) get(s) chopped off. Not good, so please don't put
+    // sensitive string array in the config...
     const origArr = Array.isArray(original) ? original : [];
-    return incoming.map((item, i) =>
-      restoreRedactedValuesGuessing(item, origArr[i], `${prefix}[]`),
-    );
+    return incoming.map((item, i) => {
+      var path = `${prefix}[]`;
+      if (isSensitivePath(path) && item === REDACTED_SENTINEL) {
+        return origArr[i];
+      }
+      return restoreRedactedValuesGuessing(item, origArr[i], path);
+    });
   }
   const orig =
     original && typeof original === "object" && !Array.isArray(original)
