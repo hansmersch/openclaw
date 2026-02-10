@@ -287,7 +287,7 @@ export const configHandlers: GatewayRequestHandlers = {
       return;
     }
     const migrated = applyLegacyMigrations(restoredMerge.result);
-    const resolved = migrated.next ?? restoredMerge;
+    const resolved = migrated.next ?? restoredMerge.result;
     const validated = validateConfigObjectWithPlugins(resolved);
     if (!validated.ok) {
       respond(
