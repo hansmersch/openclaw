@@ -187,7 +187,13 @@ export const configHandlers: GatewayRequestHandlers = {
       respond(false, undefined, errorShape(ErrorCodes.INVALID_REQUEST, parsedRes.error));
       return;
     }
-    const validated = validateConfigObjectWithPlugins(parsedRes.parsed);
+    const schemaSet = loadSchemaWithPlugins();
+    // The input data comes from loadSchemaWithPlugins(), parseConfigJson5(), and readConfigFileSnapshot()
+    // If those return invalid objects, the following code will throw an exception:
+    const restored = restoreRedactedValues(parsedRes.parsed, snapshot.config, schemaSet.uiHints);
+    // Catching this here would be stupid, greptile. That is not a user-data error but internally
+    // broken code. That exception needs to go up all the way and produce a proper stacktrace.
+    const validated = validateConfigObjectWithPlugins(restored);
     if (!validated.ok) {
       respond(
         false,
@@ -198,23 +204,13 @@ export const configHandlers: GatewayRequestHandlers = {
       );
       return;
     }
-    const schemaSet = loadSchemaWithPlugins();
-    // The input data comes from loadSchemaWithPlugins(), parseConfigJson5(), and readConfigFileSnapshot()
-    // If those return invalid objects, the following code will throw an exception:
-    const restored = restoreRedactedValues(
-      validated.config,
-      snapshot.config,
-      schemaSet.uiHints,
-    ) as typeof validated.config;
-    await writeConfigFile(restored);
-    // Catching this here would be stupid, greptile. That is not a user-data error but internally
-    // broken code. That exception needs to go up all the way and produce a proper stacktrace.
+    await writeConfigFile(validated.config);
     respond(
       true,
       {
         ok: true,
         path: CONFIG_PATH,
-        config: redactConfigObject(restored, schemaSet.uiHints),
+        config: redactConfigObject(validated.config, schemaSet.uiHints),
       },
       undefined,
     );
