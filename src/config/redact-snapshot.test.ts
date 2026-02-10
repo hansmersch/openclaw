@@ -196,6 +196,7 @@ describe("redactConfigSnapshot", () => {
     const env = result.config.env as Record<string, Record<string, string>>;
     // NODE_ENV is not sensitive, should be preserved
     expect(env.vars.NODE_ENV).toBe("production");
+    expect(env.vars.OPENAI_API_KEY).toBe(REDACTED_SENTINEL);
   });
 
   it("does NOT redact numeric 'tokens' fields (token regex fix)", () => {
