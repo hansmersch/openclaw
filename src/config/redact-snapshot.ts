@@ -11,6 +11,10 @@ const log = createSubsystemLogger("config/redaction");
  * round-trip through the Web UI does not corrupt credentials.
  */
 export const REDACTED_SENTINEL = "__OPENCLAW_REDACTED__";
+const UNREDACTED_SENTINEL =
+  "Hey user, you entered a magic value here that I " +
+  "cannot leave in. You probably want to enter a real value, not a magic marker. " +
+  "In case your config is now broken, THIS is the bad key.";
 
 function buildRedactionLookup(hints: ConfigUiHints): Set<string> {
   let result = new Set<string>();
@@ -190,9 +194,13 @@ export function redactConfigSnapshot(
   uiHints?: ConfigUiHints,
 ): ConfigFileSnapshot {
   if (!snapshot.valid) {
-    // Why are we getting an invalid config?
-    // Nevermind, we can't hand out stuff that cannot be parsed to  the user,
-    // even though they might be able to fix any errors.
+    // This is bad. We could try to redact the raw string using known key names,
+    // but then we would not be able to restore them, and would trash the user's
+    // credentials. Less than ideal---we should never delete important data.
+    // On the other hand, we cannot hand out "raw" if we're not sure we have
+    // properly redacted all sensitive data. Handing out a partially or, worse,
+    // unredacted config string would be bad.
+    // Therefore, the only safe route is to reject handling out broken configs.
     return {
       ...snapshot,
       config: {},
@@ -285,6 +293,7 @@ export function restoreRedactedValuesWithLookup(
             result[key] = orig[key];
           } else {
             log.warn(`Cannot un-redact config key ${path} as it doesn't have any value`);
+            result[key] = UNREDACTED_SENTINEL;
           }
         } else if (typeof value === "object" && value !== null) {
           result[key] = restoreRedactedValuesWithLookup(value, orig[key], lookup, path);
@@ -329,8 +338,8 @@ export function restoreRedactedValuesGuessing(
         result[key] = orig[key];
       } else {
         log.warn(`Cannot un-redact config key ${path} as it doesn't have any value`);
-        // keep the key so the user can find their mistake in the config file
-        result[key] = value;
+        // ~~keep the value~~ write a info text so the user can find their mistake in the config file
+        result[key] = UNREDACTED_SENTINEL;
       }
     } else if (typeof value === "object" && value !== null) {
       result[key] = restoreRedactedValuesGuessing(value, orig[key], path);

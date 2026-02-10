@@ -365,8 +365,9 @@ describe("restoreRedactedValues", () => {
     };
     const original = {};
     const result = restoreRedactedValues(incoming, original) as typeof incoming;
-    // No original to restore from, sentinel stays
-    expect(result.channels.newChannel.token).toBe(REDACTED_SENTINEL);
+    // sentinel should never reach the disk, greptile says. Redaction code will
+    // have invented a token out of thin air
+    expect(result.channels.newChannel.token).not.toBe(REDACTED_SENTINEL);
   });
 
   it("handles null and undefined inputs", () => {
