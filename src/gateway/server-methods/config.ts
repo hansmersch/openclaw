@@ -37,6 +37,49 @@ import {
   validateConfigSetParams,
 } from "../protocol/index.js";
 
+/**
+ * Extract deliveryContext and threadId from a sessionKey.
+ * Supports both :thread: (most channels) and :topic: (Telegram).
+ */
+function extractDeliveryInfo(sessionKey: string | undefined): {
+  deliveryContext: { channel?: string; to?: string; accountId?: string } | undefined;
+  threadId: string | undefined;
+} {
+  if (!sessionKey) {
+    return { deliveryContext: undefined, threadId: undefined };
+  }
+  const topicIndex = sessionKey.lastIndexOf(":topic:");
+  const threadIndex = sessionKey.lastIndexOf(":thread:");
+  const markerIndex = Math.max(topicIndex, threadIndex);
+  const marker = topicIndex > threadIndex ? ":topic:" : ":thread:";
+
+  const baseSessionKey = markerIndex === -1 ? sessionKey : sessionKey.slice(0, markerIndex);
+  const threadIdRaw =
+    markerIndex === -1 ? undefined : sessionKey.slice(markerIndex + marker.length);
+  const threadId = threadIdRaw?.trim() || undefined;
+
+  let deliveryContext: { channel?: string; to?: string; accountId?: string } | undefined;
+  try {
+    const cfg = loadConfig();
+    const storePath = resolveStorePath(cfg.session?.store);
+    const store = loadSessionStore(storePath);
+    let entry = store[sessionKey];
+    if (!entry?.deliveryContext && markerIndex !== -1 && baseSessionKey) {
+      entry = store[baseSessionKey];
+    }
+    if (entry?.deliveryContext) {
+      deliveryContext = {
+        channel: entry.deliveryContext.channel,
+        to: entry.deliveryContext.to,
+        accountId: entry.deliveryContext.accountId,
+      };
+    }
+  } catch {
+    // ignore: best-effort
+  }
+  return { deliveryContext, threadId };
+}
+
 function resolveBaseHash(params: unknown): string | null {
   const raw = (params as { baseHash?: unknown })?.baseHash;
   if (typeof raw !== "string") {
@@ -311,34 +354,8 @@ export const configHandlers: GatewayRequestHandlers = {
         : undefined;
 
     // Extract deliveryContext + threadId for routing after restart
-    let deliveryContext: { channel?: string; to?: string; accountId?: string } | undefined;
-    let threadId: string | undefined;
-    if (sessionKey) {
-      const threadMarker = ":thread:";
-      const threadIndex = sessionKey.lastIndexOf(threadMarker);
-      const baseSessionKey = threadIndex === -1 ? sessionKey : sessionKey.slice(0, threadIndex);
-      const threadIdRaw =
-        threadIndex === -1 ? undefined : sessionKey.slice(threadIndex + threadMarker.length);
-      threadId = threadIdRaw?.trim() || undefined;
-      try {
-        const cfg = loadConfig();
-        const storePath = resolveStorePath(cfg.session?.store);
-        const store = loadSessionStore(storePath);
-        let entry = store[sessionKey];
-        if (!entry?.deliveryContext && threadIndex !== -1 && baseSessionKey) {
-          entry = store[baseSessionKey];
-        }
-        if (entry?.deliveryContext) {
-          deliveryContext = {
-            channel: entry.deliveryContext.channel,
-            to: entry.deliveryContext.to,
-            accountId: entry.deliveryContext.accountId,
-          };
-        }
-      } catch {
-        // ignore: best-effort
-      }
-    }
+    // Supports both :thread: (most channels) and :topic: (Telegram)
+    const { deliveryContext, threadId } = extractDeliveryInfo(sessionKey);
 
     const payload: RestartSentinelPayload = {
       kind: "config-apply",
@@ -454,42 +471,17 @@ export const configHandlers: GatewayRequestHandlers = {
         : undefined;
 
     // Extract deliveryContext + threadId for routing after restart
-    let deliveryContext: { channel?: string; to?: string; accountId?: string } | undefined;
-    let threadId: string | undefined;
-    if (sessionKey) {
-      const threadMarker = ":thread:";
-      const threadIndex = sessionKey.lastIndexOf(threadMarker);
-      const baseSessionKey = threadIndex === -1 ? sessionKey : sessionKey.slice(0, threadIndex);
-      const threadIdRaw =
-        threadIndex === -1 ? undefined : sessionKey.slice(threadIndex + threadMarker.length);
-      threadId = threadIdRaw?.trim() || undefined;
-      try {
-        const cfg = loadConfig();
-        const storePath = resolveStorePath(cfg.session?.store);
-        const store = loadSessionStore(storePath);
-        let entry = store[sessionKey];
-        if (!entry?.deliveryContext && threadIndex !== -1 && baseSessionKey) {
-          entry = store[baseSessionKey];
-        }
-        if (entry?.deliveryContext) {
-          deliveryContext = {
-            channel: entry.deliveryContext.channel,
-            to: entry.deliveryContext.to,
-            accountId: entry.deliveryContext.accountId,
-          };
-        }
-      } catch {
-        // ignore: best-effort
-      }
-    }
+    // Supports both :thread: (most channels) and :topic: (Telegram)
+    const { deliveryContext: deliveryContextApply, threadId: threadIdApply } =
+      extractDeliveryInfo(sessionKey);
 
     const payload: RestartSentinelPayload = {
       kind: "config-apply",
       status: "ok",
       ts: Date.now(),
       sessionKey,
-      deliveryContext,
-      threadId,
+      deliveryContext: deliveryContextApply,
+      threadId: threadIdApply,
       message: note ?? null,
       doctorHint: formatDoctorNonInteractiveHint(),
       stats: {
