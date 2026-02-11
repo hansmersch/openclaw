@@ -546,6 +546,7 @@ export async function readConfigSnapshotForAudit(params: {
 
 export async function collectPluginsCodeSafetyFindings(params: {
   stateDir: string;
+  trustedPlugins?: Set<string>;
 }): Promise<SecurityAuditFinding[]> {
   const findings: SecurityAuditFinding[] = [];
   const extensionsDir = path.join(params.stateDir, "extensions");
@@ -568,6 +569,9 @@ export async function collectPluginsCodeSafetyFindings(params: {
   const pluginDirs = entries.filter((e) => e.isDirectory()).map((e) => e.name);
 
   for (const pluginName of pluginDirs) {
+    if (params.trustedPlugins?.has(pluginName)) {
+      continue;
+    }
     const pluginPath = path.join(extensionsDir, pluginName);
     const extensionEntries = await readPluginManifestExtensions(pluginPath).catch(() => []);
     const forcedScanEntries: string[] = [];
